@@ -823,3 +823,63 @@ func TestRuntimeSortLess(t *testing.T) {
 		})
 	}
 }
+
+// TestRuntimeSortLessBothMissingFields verifies that when both compared
+// objects lack the sort field, Less returns false in both directions,
+// satisfying sort.Interface's requirement for a strict weak ordering.
+func TestRuntimeSortLessBothMissingFields(t *testing.T) {
+	// Two pods without the "missing" label — the field is absent from both.
+	objs := []runtime.Object{
+		&corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "a", Labels: map[string]string{}}},
+		&corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "b", Labels: map[string]string{}}},
+	}
+	sorter := NewRuntimeSort("{.metadata.labels.missing}", objs)
+
+	// Both missing: Less(i,j) and Less(j,i) must both be false.
+	if sorter.Less(0, 1) {
+		t.Error("Less(0,1) should be false when both fields are missing")
+	}
+	if sorter.Less(1, 0) {
+		t.Error("Less(1,0) should be false when both fields are missing")
+	}
+}
+
+// TestTableSorterLessBothMissingFields verifies the same contract for
+// TableSorter when two rows are both missing the selected JSONPath.
+func TestTableSorterLessBothMissingFields(t *testing.T) {
+	// Use a field that exists on row 0 but is absent from rows 1 and 2,
+	// so NewTableSorter accepts the path while the comparison tests the
+	// both-missing case.
+	table := &metav1.Table{
+		Rows: []metav1.TableRow{
+			{Object: runtime.RawExtension{Object: &corev1.Pod{
+				ObjectMeta: metav1.ObjectMeta{Name: "a", Labels: map[string]string{"sort-key": "present"}},
+			}}},
+			{Object: runtime.RawExtension{Object: &corev1.Pod{
+				ObjectMeta: metav1.ObjectMeta{Name: "b", Labels: map[string]string{}},
+			}}},
+			{Object: runtime.RawExtension{Object: &corev1.Pod{
+				ObjectMeta: metav1.ObjectMeta{Name: "c", Labels: map[string]string{}},
+			}}},
+		},
+	}
+	sorter, err := NewTableSorter(table, "{.metadata.labels.sort-key}")
+	if err != nil {
+		t.Fatalf("NewTableSorter: %v", err)
+	}
+
+	// Rows 1 and 2 are both missing the field; they must compare equal.
+	if sorter.Less(1, 2) {
+		t.Error("Less(1,2) should be false when both fields are missing")
+	}
+	if sorter.Less(2, 1) {
+		t.Error("Less(2,1) should be false when both fields are missing")
+	}
+	// Missing-field rows sort after present-field rows.
+	if !sorter.Less(2, 0) {
+		t.Error("Less(2,0) should be true when i is missing and j has the field")
+	}
+	if sorter.Less(0, 2) {
+		t.Error("Less(0,2) should be false when i has the field and j is missing")
+	}
+}
