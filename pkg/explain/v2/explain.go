@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -88,12 +89,20 @@ func printModelDescriptionWithGenerator(
 		return fmt.Errorf("failed to parse openapi schema for %s: %w", resourcePath, err)
 	}
 
-	err = generator.Render(outputFormat, parsedV3Schema, gvr, fieldsPath, recursive, maxDepth, w)
+	// Render into an intermediate buffer first so that a failed field-path
+	// lookup does not leave partial output (KIND/VERSION header) on stdout.
+	var buf strings.Builder
+	err = generator.Render(outputFormat, parsedV3Schema, gvr, fieldsPath, recursive, maxDepth, &buf)
 
 	explainErr := explainError("")
 	if errors.As(err, &explainErr) {
 		return explainErr
 	}
 
+	if err != nil {
+		return err
+	}
+
+	_, err = io.WriteString(w, buf.String())
 	return err
 }

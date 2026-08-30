@@ -316,6 +316,9 @@ func (r *RuntimeSort) Less(i, j int) bool {
 	}
 
 	if len(iValues) == 0 || len(iValues[0]) == 0 {
+		if len(jValues) == 0 || len(jValues[0]) == 0 {
+			return false
+		}
 		return true
 	}
 	if len(jValues) == 0 || len(jValues[0]) == 0 {
@@ -361,6 +364,9 @@ func (t *TableSorter) Less(i, j int) bool {
 	jValues := t.parsedRows[j]
 
 	if len(iValues) == 0 || len(iValues[0]) == 0 {
+		if len(jValues) == 0 || len(jValues[0]) == 0 {
+			return false
+		}
 		return true
 	}
 	if len(jValues) == 0 || len(jValues[0]) == 0 {
