@@ -73,7 +73,7 @@ const (
 // They will be converted to Options, which reflect the runtime requirements for
 // the command.
 type ExplainFlags struct {
-	APIVersion   string
+	APIVersion   *string
 	OutputFormat string
 	Recursive    bool
 	MaxDepth     int
@@ -91,8 +91,8 @@ func NewExplainFlags(streams genericiooptions.IOStreams) *ExplainFlags {
 
 // AddFlags registers flags for a cli
 func (flags *ExplainFlags) AddFlags(cmd *cobra.Command) {
+	flags.APIVersion = cmd.Flags().String("api-version", "", "Get different explanations for particular API version (API group/version)")
 	cmd.Flags().BoolVarP(&flags.Recursive, "recursive", "R", flags.Recursive, "Print the fields of fields. Use --max-depth to cap the recursion depth.")
-	cmd.Flags().StringVar(&flags.APIVersion, "api-version", flags.APIVersion, "Get different explanations for particular API version (API group/version)")
 	cmd.Flags().StringVarP(&flags.OutputFormat, "output", "o", plaintextTemplateName, "Format in which to render the schema (plaintext, plaintext-openapiv2)")
 	cmd.Flags().IntVar(&flags.MaxDepth, "max-depth", flags.MaxDepth, "Maximum recursion depth when printing nested fields with --recursive. 0 means no limit. Requires --recursive when greater than 0.")
 }
@@ -110,13 +110,19 @@ func (flags *ExplainFlags) ToOptions(f cmdutil.Factory, parent string, args []st
 		return nil, err
 	}
 
+	apiVersion := ""
+	if flags.APIVersion != nil {
+		apiVersion = *flags.APIVersion
+	}
+
 	o := &ExplainOptions{
 		IOStreams: flags.IOStreams,
 
-		Recursive:    flags.Recursive,
-		APIVersion:   flags.APIVersion,
-		OutputFormat: flags.OutputFormat,
-		MaxDepth:     flags.MaxDepth,
+		Recursive:       flags.Recursive,
+		APIVersion:      apiVersion,
+		APIVersionProvided: flags.APIVersion != nil,
+		OutputFormat:    flags.OutputFormat,
+		MaxDepth:        flags.MaxDepth,
 
 		CmdParent: parent,
 		args:      args,
@@ -158,6 +164,10 @@ type ExplainOptions struct {
 
 	Recursive  bool
 	APIVersion string
+	// APIVersionProvided is true when the user explicitly passed --api-version.
+	// This allows distinguishing between "not provided" (auto-detect GVR) and
+	// "explicitly empty" (error out).
+	APIVersionProvided bool
 	// Name of the template to use with the openapiv3 template renderer.
 	OutputFormat string
 	MaxDepth     int
@@ -184,6 +194,9 @@ func (o *ExplainOptions) Validate() error {
 	}
 	if o.MaxDepth < 0 {
 		return fmt.Errorf("--max-depth must be non-negative")
+	}
+	if o.APIVersionProvided && o.APIVersion == "" {
+		return fmt.Errorf("--api-version cannot be empty")
 	}
 
 	return nil
